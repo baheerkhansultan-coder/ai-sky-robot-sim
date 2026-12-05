@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Sky-Order Robot Sim</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: #070b14;
+      color: #f1f5f9;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+      gap: 14px;
+    }
+    .hud {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 12px 16px;
+      gap: 12px;
+    }
+    .money { font-size: 1.35rem; font-weight: 800; color: #34d399; }
+    .ai-status { font-size: 0.9rem; color: #93c5fd; }
+    .sky-stage {
+      position: relative;
+      width: 100%;
+      max-width: 960px;
+      height: 340px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid #26354d;
+      background: linear-gradient(180deg, #0b1933 0%, #16325b 55%, #1e466e 100%);
+    }
+    .cloud {
+      position: absolute;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      filter: blur(1px);
+      animation: drift linear infinite;
+    }
+    @keyframes drift {
+      from { transform: translateX(1020px); }
+      to { transform: translateX(-220px); }
+    }
+    .animal {
+      position: absolute;
+      top: 52px;
+      right: 70px;
+      font-size: 2.6rem;
+      transition: transform 0.25s ease;
+      animation: flap 1.1s ease-in-out infinite;
+      user-select: none;
+    }
+    @keyframes flap {
+      0%, 100% { transform: translateY(0px) rotate(-4deg); }
+      50% { transform: translateY(-10px) rotate(5deg); }
+    }
+    .robot {
+      position: absolute;
+      left: 48px;
+      bottom: 44px;
+      font-size: 2.5rem;
+      transition: left 0.85s cubic-bezier(0.22, 1, 0.36, 1), bottom 0.85s cubic-bezier(0.22, 1, 0.36, 1), transform 0.25s ease;
+      user-select: none;
+      filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.55));
+    }
+    .robot.boosting {
+      animation: turboShake 0.14s infinite alternate;
+    }
+    .robot.boosting::after {
+      content: "⚡💨";
+      position: absolute;
+      left: -34px;
+      top: 4px;
+      font-size: 1.3rem;
+    }
+    @keyframes turboShake {
+      from { transform: translateY(-2px) rotate(10deg) scale(1.08); }
+      to { transform: translateY(2px) rotate(14deg) scale(1.12); }
+    }
+    .panel-grid {
+      width: 100%;
+      max-width: 960px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card h3 { font-size: 1rem; color: #e2e8f0; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    input, select {
+      flex: 1;
+      min-width: 160px;
+      background: #0b1120;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 0.92rem;
+    }
+    button {
+      background: #2563eb;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 13px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.88rem;
+    }
+    button:hover { background: #1d4ed8; }
+    button:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; }
+    .chip {
+      background: #1e293b;
+      color: #cbd5e1;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+    }
+    .log {
+      font-size: 0.84rem;
+      color: #cbd5e1;
+      background: #0b1120;
+      border-radius: 8px;
+      padding: 10px;
+      min-height: 76px;
+      max-height: 120px;
+      overflow-y: auto;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div>
+      <div class="money" id="balanceDisplay">$10,000,000</div>
+      <div class="ai-status" id="aiStatus">AI Ready: Give an order to fly fast and bring a sky animal.</div>
+    </div>
+    <div class="chip" id="collectionDisplay">Caught: 0</div>
+  </div>
+
+  <div class="sky-stage" id="stage">
+    <div class="cloud" style="width:140px;height:36px;top:40px;animation-duration:18s;"></div>
+    <div class="cloud" style="width:190px;height:44px;top:115px;animation-duration:26s;animation-delay:-9s;"></div>
+    <div class="animal" id="skyAnimal" title="Target Sky Animal">🦅</div>
+    <div class="robot" id="robotSprite" title="Active Robot">🤖</div>
+  </div>
+
+  <div class="panel-grid">
+    <div class="card">
+      <h3>1. Order Your AI</h3>
+      <div class="row">
+        <input id="orderInput" type="text" placeholder='e.g. "fly fast and bring eagle"' />
+        <button id="sendOrderBtn">Send Order</button>
+      </div>
+      <div class="row">
+        <button class="quick-order" data-cmd="fly fast and bring eagle">🦅 Fast Eagle</button>
+        <button class="quick-order" data-cmd="fly fast and bring falcon">⚡ Falcon</button>
+        <button class="quick-order" data-cmd="fly fast and bring owl">🦉 Night Owl</button>
+      </div>
+      <div class="row">
+        <label for="animalSelect" class="chip">Sky Animal:</label>
+        <select id="animalSelect">
+          <option value="eagle|🦅|Eagle|$1,250,000">Eagle ($1.25M)</option>
+          <option value="falcon|⚡|Falcon|$1,800,000">Falcon ($1.80M)</option>
+          <option value="owl|🦉|Owl|$1,500,000">Owl ($1.50M)</option>
+          <option value="hawk|🪶|Hawk|$1,400,000">Hawk ($1.40M)</option>
+          <option value="phoenix|🔥|Sky Phoenix|$5,000,000">Sky Phoenix ($5.00M)</option>
+        </select>
+      </div>
+      <div class="log" id="logBox">AI Online: Starting bankroll set to $10,000,000.</div>
+    </div>
+
+    <div class="card">
+      <h3>2. Unlock Robots &amp; Flight Anim</h3>
+      <div id="robotShop" class="row"></div>
+      <div class="row">
+        <button id="upgradeAnimBtn">Upgrade Flight Animation ($1,000,000)</button>
+      </div>
+      <div class="chip" id="animTierLabel">Flight Animation Tier: 1 (Turbo Streak)</div>
+    </div>
+  </div>
+
+  <script>
+    let balance = 10000000;
+    let busy = false;
+    let caughtCount = 0;
+    let animTier = 1;
+
+    const robots = [
+      { id: "scout", name: "Scout Bot", emoji: "🤖", cost: 0, speedMs: 850, unlocked: true },
+      { id: "jet", name: "Jet Striker", emoji: "🛸", cost: 2500000, speedMs: 550, unlocked: false },
+      { id: "titan", name: "Mecha Raptor", emoji: "🦾", cost: 6000000, speedMs: 360, unlocked: false }
+    ];
+    let activeRobot = robots[0];
+
+    const balanceDisplay = document.getElementById("balanceDisplay");
+    const aiStatus = document.getElementById("aiStatus");
+    const collectionDisplay = document.getElementById("collectionDisplay");
+    const skyAnimal = document.getElementById("skyAnimal");
+    const robotSprite = document.getElementById("robotSprite");
+    const animalSelect = document.getElementById("animalSelect");
+    const orderInput = document.getElementById("orderInput");
+    const logBox = document.getElementById("logBox");
+    const robotShop = document.getElementById("robotShop");
+    const upgradeAnimBtn = document.getElementById("upgradeAnimBtn");
+    const animTierLabel = document.getElementById("animTierLabel");
+
+    function logMsg(text) {
+      const div = document.createElement("div");
+      div.textContent = "• " + text;
+      logBox.prepend(div);
+    }
+
+    function updateHud() {
+      balanceDisplay.textContent = "$" + balance.toLocaleString();
+      collectionDisplay.textContent = "Caught: " + caughtCount;
+      robotSprite.textContent = activeRobot.emoji;
+      const [, emoji] = animalSelect.value.split("|");
+      skyAnimal.textContent = emoji;
+      renderRobots();
+    }
+
+    function renderRobots() {
+      robotShop.innerHTML = "";
+      robots.forEach((bot) => {
+        const btn = document.createElement("button");
+        if (bot.unlocked) {
+          const isCurrent = activeRobot.id === bot.id;
+          btn.textContent = `${bot.emoji} ${bot.name}${isCurrent ? " (Active)" : ""}`;
+          btn.disabled = isCurrent;
+          btn.onclick = () => {
+            activeRobot = bot;
+            logMsg(`AI switched active unit to ${bot.name}.`);
+            updateHud();
+          };
+        } else {
+          btn.textContent = `Unlock ${bot.name} ($${(bot.cost / 1e6).toFixed(1)}M)`;
+          btn.disabled = balance < bot.cost;
+          btn.onclick = () => {
+            if (balance >= bot.cost) {
+              balance -= bot.cost;
+              bot.unlocked = true;
+              activeRobot = bot;
+              logMsg(`Unlocked and deployed ${bot.name}!`);
+              updateHud();
+            }
+          };
+        }
+        robotShop.appendChild(btn);
+      });
+    }
+
+    function parseAnimalFromOrder(text) {
+      const lower = text.toLowerCase();
+      for (const opt of animalSelect.options) {
+        const [key, emoji, label, reward] = opt.value.split("|");
+        if (lower.includes(key) || lower.includes(label.toLowerCase())) {
+          animalSelect.value = opt.value;
+          return { key, emoji, label, reward: Number(reward.replace(/[^0-9]/g, "")) };
+        }
+      }
+      const [key, emoji, label, reward] = animalSelect.value.split("|");
+      return { key, emoji, label, reward: Number(reward.replace(/[^0-9]/g, "")) };
+    }
+
+    async function runAiOrder(rawCommand) {
+      if (busy) return;
+      const cmd = (rawCommand || "").trim() || "fly fast and bring selected sky animal";
+      const target = parseAnimalFromOrder(cmd);
+      const fastBoost = /fast|turbo|speed|rush|quick/i.test(cmd);
+      const travelTime = Math.max(220, Math.round(activeRobot.speedMs * (fastBoost ? 0.65 : 1) / (1 + (animTier - 1) * 0.15)));
+
+      busy = true;
+      skyAnimal.textContent = target.emoji;
+      skyAnimal.style.opacity = "1";
+      robotSprite.style.transitionDuration = `${travelTime}ms`;
+      robotSprite.classList.add("boosting");
+      aiStatus.textContent = `AI Order: "${cmd}" → ${activeRobot.name} flying fast for ${target.label}...`;
+      logMsg(`AI ordered ${activeRobot.name} (Tier ${animTier} anim) to fetch ${target.emoji} ${target.label}.`);
+
+      robotSprite.style.left = "760px";
+      robotSprite.style.bottom = "235px";
+      await new Promise((r) => setTimeout(r, travelTime));
+
+      skyAnimal.style.transform = "scale(0.2)";
+      skyAnimal.style.opacity = "0";
+      aiStatus.textContent = `AI: ${target.label} secured! Returning with animation...`;
+      await new Promise((r) => setTimeout(r, 220));
+
+      robotSprite.style.left = "48px";
+      robotSprite.style.bottom = "44px";
+      await new Promise((r) => setTimeout(r, travelTime));
+
+      robotSprite.classList.remove("boosting");
+      skyAnimal.style.transform = "scale(1)";
+      skyAnimal.style.opacity = "1";
+
+      const bonus = target.reward + animTier * 250000;
+      balance += bonus;
+      caughtCount += 1;
+      aiStatus.textContent = `AI Complete: Brought ${target.label} (+$${bonus.toLocaleString()}).`;
+      logMsg(`${activeRobot.name} delivered ${target.emoji} ${target.label}! Earned +$${bonus.toLocaleString()}.`);
+      busy = false;
+      updateHud();
+    }
+
+    document.getElementById("sendOrderBtn").onclick = () => {
+      runAiOrder(orderInput.value);
+      orderInput.value = "";
+    };
+    orderInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        runAiOrder(orderInput.value);
+        orderInput.value = "";
+      }
+    });
+    document.querySelectorAll(".quick-order").forEach((btn) => {
+      btn.onclick = () => runAiOrder(btn.dataset.cmd);
+    });
+    animalSelect.onchange = updateHud;
+    upgradeAnimBtn.onclick = () => {
+      const cost = 1000000;
+      if (balance >= cost) {
+        balance -= cost;
+        animTier += 1;
+        animTierLabel.textContent = `Flight Animation Tier: ${animTier} (Sonic Trail Lv.${animTier})`;
+        logMsg(`Upgraded flight animation to Tier ${animTier}!`);
+        updateHud();
+      }
+    };
+
+    updateHud();
+  </script>
+</body>
+</html>
